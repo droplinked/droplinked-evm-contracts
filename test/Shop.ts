@@ -319,7 +319,11 @@ describe('Shop', function () {
 	});
 
 	describe('NFT Claim', function () {
-		it('Should claim an NFT', async function () {
+		const CART_AMOUNT = 2;
+		let manager: ReturnType<typeof ethers.Wallet.createRandom>;
+		let cart: { amount: number; productId: string; nullifier: string }[];
+
+		beforeEach(async function () {
 			await shopContract.connect(owner).mintAndRegister({
 				accepted: true,
 				affiliatePercentage: 100,
@@ -330,102 +334,136 @@ describe('Shop', function () {
 				royalty: 1200,
 				uri: 'ipfs.io/ipfs/randomhash',
 			});
-			const manager = '0x666837f8fF5fa9106304f9F94a95dF56777599A1';
-			await shopContract.setManager(manager);
-			const ownerPrivateKey =
-				'bef64391626b764c6b0709f0835ec586756a465cec26e6e96f89bfe1e57f0260';
-			const wallet = new ethers.Wallet(ownerPrivateKey);
-			const nullifier = ethers.keccak256(
-				Buffer.from(
-					Date.now().toString() + `droplinked_sign_2_${await getProductId(nftAddress, 1)}`
-				)
-			);
-			const data = [
+			manager = ethers.Wallet.createRandom();
+			await shopContract.setManager(manager.address);
+			cart = [
 				{
-					amount: 2,
+					amount: CART_AMOUNT,
 					productId: await getProductId(nftAddress, 1),
-					nullifier,
+					nullifier: ethers.hexlify(ethers.randomBytes(32)),
 				},
 			];
-			const types = [
-				'tuple(tuple(uint256 amount, uint256 productId, uint256 nullifier)[] cart, address shop)',
-			];
-			const values = [{ cart: data, shop: shopAddress }];
-			const abiCoder = ethers.AbiCoder.defaultAbiCoder();
-			const encodedData = abiCoder.encode(types, values);
-			const messageHash = ethers.keccak256(encodedData);
-			const messageBytes = ethers.getBytes(messageHash);
-			const signature = await wallet.signMessage(messageBytes);
-			await shopContract.claimPurchase(manager, signature, {
-				cart: [
-					{
-						amount: 2,
-						productId: await getProductId(nftAddress, 1),
-						nullifier,
-					},
-				],
-				shop: shopAddress,
-			});
 		});
-		it('Should not claim an NFT twice', async function () {
-			await shopContract.connect(owner).mintAndRegister({
-				accepted: true,
-				affiliatePercentage: 100,
-				amount: 1000,
-				nftAddress: await nftContract.getAddress(),
-				nftType: NFTType.ERC1155,
-				productType: ProductType.DIGITAL,
-				royalty: 1200,
-				uri: 'ipfs.io/ipfs/randomhash',
-			});
-			const manager = '0x666837f8fF5fa9106304f9F94a95dF56777599A1';
-			await shopContract.setManager(manager);
-			const ownerPrivateKey =
-				'bef64391626b764c6b0709f0835ec586756a465cec26e6e96f89bfe1e57f0260';
-			const wallet = new ethers.Wallet(ownerPrivateKey);
-			const nullifier = ethers.keccak256(
-				Buffer.from(
-					Date.now().toString() + `droplinked_sign_2_${await getProductId(nftAddress, 1)}`
-				)
+
+		function signPurchase(buyer: string) {
+			const encodedData = ethers.AbiCoder.defaultAbiCoder().encode(
+				[
+					'tuple(tuple(uint256 amount, uint256 productId, uint256 nullifier)[] cart, address shop, address buyer)',
+				],
+				[{ cart, shop: shopAddress, buyer }]
 			);
-			const data = [
+			return manager.signMessage(ethers.getBytes(ethers.keccak256(encodedData)));
+		}
+
+		it('Should send the claimed NFTs to the buyer named in the signature', async function () {
+			const buyer = firstUser.address;
+			const signature = await signPurchase(buyer);
+
+			await expect(
+				shopContract
+					.connect(firstUser)
+					.claimPurchase(manager.address, signature, { cart, shop: shopAddress, buyer })
+			)
+				.to.emit(shopContract, 'ProductClaimed')
+				.withArgs(cart[0].productId, buyer, CART_AMOUNT);
+
+			expect(await nftContract.balanceOf(buyer, 1)).to.equal(CART_AMOUNT);
+			expect(await nftContract.balanceOf(shopAddress, 1)).to.equal(1000 - CART_AMOUNT);
+		});
+
+		it('Should send the NFTs to the buyer when another account submits the claim', async function () {
+			const buyer = firstUser.address;
+			const signature = await signPurchase(buyer);
+
+			await shopContract
+				.connect(secondUser)
+				.claimPurchase(manager.address, signature, { cart, shop: shopAddress, buyer });
+
+			expect(await nftContract.balanceOf(buyer, 1)).to.equal(CART_AMOUNT);
+			expect(await nftContract.balanceOf(secondUser.address, 1)).to.equal(0);
+		});
+
+		it('Should send a claimed ERC721 to the buyer when another account submits the claim', async function () {
+			const ERC721Mock = await ethers.getContractFactory('ERC721Mock');
+			const erc721 = await ERC721Mock.deploy('Single', 'ONE');
+			const tokenId = 7;
+			await erc721.mint(owner.address, tokenId);
+			await erc721.connect(owner).approve(shopAddress, tokenId);
+			await shopContract.connect(owner).registerProduct({
+				tokenId,
+				nftAddress: await erc721.getAddress(),
+				nftType: NFTType.ERC721,
+				productType: ProductType.DIGITAL,
+				affiliatePercentage: 100,
+			});
+			cart = [
 				{
-					amount: 2,
-					productId: await getProductId(nftAddress, 1),
-					nullifier,
+					amount: 1,
+					productId: await getProductId(await erc721.getAddress(), tokenId),
+					nullifier: ethers.hexlify(ethers.randomBytes(32)),
 				},
 			];
-			const types = [
-				'tuple(tuple(uint256 amount, uint256 productId, uint256 nullifier)[] cart, address shop)',
-			];
-			const values = [{ cart: data, shop: shopAddress }];
-			const abiCoder = ethers.AbiCoder.defaultAbiCoder();
-			const encodedData = abiCoder.encode(types, values);
-			const messageHash = ethers.keccak256(encodedData);
-			const messageBytes = ethers.getBytes(messageHash);
-			const signature = await wallet.signMessage(messageBytes);
-			await shopContract.claimPurchase(manager, signature, {
-				cart: [
-					{
-						amount: 2,
-						productId: await getProductId(nftAddress, 1),
-						nullifier: nullifier,
-					},
-				],
-				shop: shopAddress,
-			});
+			const buyer = firstUser.address;
+			const signature = await signPurchase(buyer);
+
+			await shopContract
+				.connect(secondUser)
+				.claimPurchase(manager.address, signature, { cart, shop: shopAddress, buyer });
+
+			expect(await erc721.ownerOf(tokenId)).to.equal(buyer);
+		});
+
+		it('Should reject a claim whose buyer was changed after signing', async function () {
+			const signature = await signPurchase(firstUser.address);
+
 			await expect(
-				shopContract.claimPurchase(manager, signature, {
-					cart: [
-						{
-							amount: 2,
-							productId: await getProductId(nftAddress, 1),
-							nullifier: nullifier,
-						},
-					],
+				shopContract.connect(secondUser).claimPurchase(manager.address, signature, {
+					cart,
 					shop: shopAddress,
+					buyer: secondUser.address,
 				})
+			).to.be.revertedWith('Invalid signature');
+
+			expect(await nftContract.balanceOf(secondUser.address, 1)).to.equal(0);
+			expect(await nftContract.balanceOf(shopAddress, 1)).to.equal(1000);
+		});
+
+		it('Should reject a claim that names no buyer', async function () {
+			const buyer = ethers.ZeroAddress;
+			const signature = await signPurchase(buyer);
+
+			await expect(
+				shopContract.claimPurchase(manager.address, signature, { cart, shop: shopAddress, buyer })
+			).to.be.revertedWith('Invalid buyer');
+		});
+
+		it('Should hash the signed data to the value signers are tested against', async function () {
+			// Signers outside this repository pin the same value. If it changes, change them too.
+			const digest = await shopContract.getMessageHash({
+				cart: [
+					{ amount: 1, productId: 123, nullifier: 456 },
+					{ amount: 2, productId: 789, nullifier: 101 },
+				],
+				shop: '0x0000000000000000000000000000000000000003',
+				buyer: '0x000000000000000000000000000000000000000b',
+			});
+
+			expect(digest).to.equal(
+				'0xf7b3e492933453f4d2979560d28183212f380f1a8ad6480efa5e0ea3a08877e8'
+			);
+		});
+
+		it('Should not claim an NFT twice', async function () {
+			const buyer = firstUser.address;
+			const signature = await signPurchase(buyer);
+			const purchase = { cart, shop: shopAddress, buyer };
+
+			await shopContract.claimPurchase(manager.address, signature, purchase);
+			await expect(
+				shopContract.claimPurchase(manager.address, signature, purchase)
 			).to.be.revertedWithCustomError(shopContract, 'AlreadyClaimed');
+
+			expect(await nftContract.balanceOf(buyer, 1)).to.equal(CART_AMOUNT);
 		});
 	});
 });

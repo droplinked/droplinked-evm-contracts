@@ -416,6 +416,9 @@ contract DropShop is
         return interfaceId == type(IERC1155Receiver).interfaceId;
     }
 
+    /// @notice Claims purchased NFTs with a manager's signature.
+    /// @dev Anyone may submit the claim. The NFTs always go to the buyer named
+    /// in the signed data, not to the caller.
     function claimPurchase(
         address manager,
         bytes memory signature,
@@ -431,6 +434,10 @@ contract DropShop is
         if (purchaseSignature.shop != address(this)) {
             revert("Invalid shop");
         }
+        address buyer = purchaseSignature.buyer;
+        if (buyer == address(0)) {
+            revert("Invalid buyer");
+        }
         if (!verifyPurchase(manager, signature, purchaseSignature)) {
             revert("Invalid signature");
         }
@@ -438,7 +445,7 @@ contract DropShop is
         for (uint256 i = 0; i < cart.length; i++) {
             PurchasedItem memory item = cart[i];
             nullifiers[item.nullifier] = true;
-            emit ProductClaimed(item.productId, msg.sender, item.amount);
+            emit ProductClaimed(item.productId, buyer, item.amount);
         }
 
         for (uint256 i = 0; i < cart.length; i++) {
@@ -451,17 +458,16 @@ contract DropShop is
                 if (item.amount != 1) {
                     revert("Invalid amount");
                 }
-                // transfer to the caller
                 IERC721(product.nftAddress).safeTransferFrom(
                     address(this),
-                    msg.sender,
+                    buyer,
                     product.tokenId,
                     ""
                 );
             } else if (product.nftType == NFTType.ERC1155) {
                 IERC1155(product.nftAddress).safeTransferFrom(
                     address(this),
-                    msg.sender,
+                    buyer,
                     product.tokenId,
                     item.amount,
                     ""

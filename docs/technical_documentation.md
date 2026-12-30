@@ -33,7 +33,7 @@ This contract is the central hub for a merchant's storefront, handling product m
 - `mintAndRegister()`: Mint a new NFT token and register it as a product in one transaction.
 - `requestAffiliate()`: Allow users to request affiliate status for a product.
 - `approveRequest()`: Approve affiliate requests.
-- `claimPurchase()`: Process purchase claims with signature verification.
+- `claimPurchase()`: Process purchase claims with signature verification. The NFTs go to the buyer named in the signature, whoever submits the claim.
 
 ### NFT Tokens
 
@@ -163,6 +163,7 @@ struct PurchasedItem {
 struct PurchaseSignature {
     PurchasedItem[] cart;
     address shop;
+    address buyer; // receives the NFTs
 }
 ```
 
@@ -189,9 +190,9 @@ struct PurchaseSignature {
 ### Purchase Process
 
 1. Customer initiates purchase off-chain
-2. Backend creates a signed purchase message
+2. Backend creates a signed purchase message that names the customer's wallet as the buyer
 3. Customer or backend calls `claimPurchase()` with the signature
-4. Upon verification, the product NFT is transferred to the customer
+4. Upon verification, the product NFT is transferred to that buyer, not to the account that submitted the claim
 
 ## Security Considerations
 

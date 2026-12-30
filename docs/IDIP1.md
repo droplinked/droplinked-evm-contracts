@@ -22,7 +22,7 @@
 | `AffiliateRequested`           | `uint256 requestId`, `uint256 productId`, `address requester` | Emitted when an affiliate request is created.      |
 | `AffiliateRequestApproved`     | `uint256 requestId`, `address approver`                    | Emitted when an affiliate request is approved.     |
 | `AffiliateRequestDisapproved`  | `uint256 requestId`, `address disapprover`                 | Emitted when an affiliate request is disapproved.  |
-| `ProductClaimed`               | `uint256 productId`, `address claimer`, `uint256 amount`     | Emitted when a product is claimed.                 |
+| `ProductClaimed`               | `uint256 productId`, `address claimer`, `uint256 amount`     | Emitted when a product is claimed; `claimer` is the buyer who receives it. |
 
 ---
 
