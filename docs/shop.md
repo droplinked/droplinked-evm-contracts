@@ -23,7 +23,7 @@
   - **Shop Metadata:**
     - Functions like `getShopName`, `getShopAddress` provide shop details.
   - **Signature Verification:**
-    - `claimPurchase` ensures secure purchase transactions.
+    - `claimPurchase` checks the manager's signature and sends the NFTs to the buyer it names.
 
 ## B. `SignatureVerifier.sol`
 
@@ -58,7 +58,7 @@
 | `registerProduct`                | `uint256 _tokenId`, `address _nftAddress`, `uint256 _affiliatePercentage` , `NFTType`, `ProductType` | `uint256` | `public` | Registers a product with its details.              |
 | `requestAffiliate`               | `uint256 productId`                      | `uint256 requestId`             | `external`      | Requests an affiliate link for a product.          |
 | `approveRequest`                 | `uint256 requestId`                      | None                            | `external`      | Approves an affiliate request.                     |
-| `claimPurchase`                  | `address manager`, `bytes signature`, `PurchaseSignature` | None | `external` | Validates and processes a purchase using a signature. |
+| `claimPurchase`                  | `address manager`, `bytes signature`, `PurchaseSignature` | None | `external` | Validates a signed purchase and sends the NFTs to the buyer named in it. Anyone may submit it. |
 
 ### Key Functions from `SignatureVerifier`
 

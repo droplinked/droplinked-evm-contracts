@@ -56,7 +56,10 @@ struct PurchasedItem {
     uint256 nullifier;
 }
 
+/// @dev What a manager signs for a purchase claim.
+/// `buyer` receives the claimed NFTs, whoever submits the claim.
 struct PurchaseSignature {
     PurchasedItem[] cart;
     address shop;
+    address buyer;
 }
